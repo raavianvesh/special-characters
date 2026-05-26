@@ -1,0 +1,14 @@
+oracledb>=3.4.1
+PyYAML>=6.0.3
+pytz>=2025.2
+pydantic>=2.12.5
+tqdm>=4.66.0
+github-copilot-sdk>=0.1.19
+
+# Dashboard dependencies
+flask>=3.0.0
+pandas>=2.2.0
+# Scheduler dependencies
+APScheduler>=3.10.0
+watchdog>=3.0.0
+SQLAlchemy>=2.0.0

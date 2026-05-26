@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Validation Results Dashboard</title>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Special Character Validation Dashboard</h1>
+            <div class="selector-group">
+                <div class="database-selector">
+                    <label for="database-select">Database:</label>
+                    <select id="database-select">
+                        <option value="">-- Select Database --</option>
+                    </select>
+                </div>
+                <div class="schema-selector">
+                    <label for="schema-select">Schema:</label>
+                    <select id="schema-select" disabled>
+                        <option value="">-- Select Schema --</option>
+                    </select>
+                    <span id="refresh-indicator" class="refresh-indicator" title="Auto-refreshes every 30 seconds">&#x1F504;</span>
+                </div>
+            </div>
+        </header>
+
+        <div id="no-data-message" class="no-data-message" style="display: flex;">
+            <div class="no-data-content">
+                <h2>No Validation Data Found</h2>
+                <p>Run the validator to generate results:</p>
+                <code>bash start-all.sh</code>
+                <p>Or with dry-run mode:</p>
+                <code>bash start-all.sh --dry-run</code>
+            </div>
+        </div>
+
+        <div id="dashboard-content" class="dashboard-content" style="display: none;">
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="stat-value" id="table-count">0</div>
+                    <div class="stat-label">Tables with Violations</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="total-violations">0</div>
+                    <div class="stat-label">Total Violations</div>
+                </div>
+            </div>
+
+            <div class="charts-row">
+                <div class="chart-container">
+                    <h3>Character Distribution (Schema) <span id="schema-char-count" class="char-count"></span></h3>
+                    <div class="character-selector">
+                        <select id="schema-char-select">
+                            <option value="">-- Select Character --</option>
+                        </select>
+                    </div>
+                    <div id="schema-char-details" class="char-details">
+                        <p class="select-prompt">Select a character to view its statistics</p>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <h3>Character Distribution (Table) <span id="table-char-count" class="char-count"></span></h3>
+                    <div class="table-selector">
+                        <select id="table-select">
+                            <option value="">-- Select Table --</option>
+                        </select>
+                    </div>
+                    <div class="character-selector" id="table-char-selector" style="display: none;">
+                        <select id="table-char-select">
+                            <option value="">-- Select Character --</option>
+                        </select>
+                    </div>
+                    <div id="table-char-details" class="char-details">
+                        <p class="select-prompt">Select a table to view its character distribution</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Column Performance Metrics Section -->
+            <div class="table-section">
+                <div class="table-header">
+                    <h3>Column Performance Metrics</h3>
+                    <div class="table-selector">
+                        <label for="metrics-table-select">Table:</label>
+                        <select id="metrics-table-select" onchange="loadColumnMetrics(this.value)">
+                            <option value="">-- Select Table --</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <!-- Color Coding Legend -->
+                <div class="metrics-legend">
+                    <div class="legend-title">Violation Rate Color Legend:</div>
+                    <div class="legend-items">
+                        <div class="legend-item">
+                            <div class="legend-color" style="background-color: #f0fff4;"></div>
+                            <div class="legend-text">
+                                <strong>No Violations</strong>
+                                <span class="legend-rate">= 0%</span>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background-color: #fef3c7;"></div>
+                            <div class="legend-text">
+                                <strong>Low</strong>
+                                <span class="legend-rate">> 0% to 0.01%</span>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background-color: #fed7aa;"></div>
+                            <div class="legend-text">
+                                <strong>Medium</strong>
+                                <span class="legend-rate">> 0.01% to 0.1%</span>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background-color: #fff5f5;"></div>
+                            <div class="legend-text">
+                                <strong>High</strong>
+                                <span class="legend-rate">> 0.1%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <table id="metrics-table">
+                    <thead>
+                        <tr>
+                            <th>Column Name</th>
+                            <th>Type</th>
+                            <th id="rows-validated-header">Rows Validated</th>
+                            <th>Violations</th>
+                            <th>Violation Rate %</th>
+                        </tr>
+                    </thead>
+                    <tbody id="metrics-table-body">
+                        <tr><td colspan="5" class="no-data">Select a table to view metrics</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="table-section">
+                <div class="table-header">
+                    <h3>Violations by Table</h3>
+                    <div class="page-size-selector">
+                        <label for="page-size-select">Show:</label>
+                        <select id="page-size-select" onchange="changePageSize(this.value)">
+                            <option value="10" selected>10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                        <span>per page</span>
+                    </div>
+                </div>
+                <table id="violations-table">
+                    <thead>
+                        <tr>
+                            <th>Table Name</th>
+                            <th>Violations</th>
+                            <th>Columns Affected</th>
+                            <th>Rows Affected</th>
+                        </tr>
+                    </thead>
+                    <tbody id="violations-table-body">
+                    </tbody>
+                </table>
+                <div class="pagination" id="table-pagination">
+                    <button id="table-prev-btn" onclick="changeTablePage(-1)" disabled>&laquo; Previous</button>
+                    <span id="table-page-info">Page 1 of 1</span>
+                    <button id="table-next-btn" onclick="changeTablePage(1)" disabled>Next &raquo;</button>
+                </div>
+                <p class="table-hint">Click a row to view primary keys</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Primary Keys Modal -->
+    <div id="pk-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="pk-modal-title">Primary Keys</h3>
+                <div class="modal-header-actions">
+                    <button id="pk-download-btn" class="download-btn" onclick="downloadPrimaryKeys()" title="Download all primary keys">
+                        ⬇ Download
+                    </button>
+                    <span class="modal-close" onclick="closePkModal()">&times;</span>
+                </div>
+            </div>
+            <div class="modal-body">
+                <div id="pk-modal-info"></div>
+                <div id="pk-modal-list" class="pk-list"></div>
+                <div class="pk-pagination" id="pk-pagination">
+                    <button id="pk-prev-btn" onclick="changePkPage(-1)" disabled>&laquo; Previous</button>
+                    <span id="pk-page-info">Page 1 of 1</span>
+                    <button id="pk-next-btn" onclick="changePkPage(1)" disabled>Next &raquo;</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let lastModified = 0;
+        let currentSchema = '';
+        let currentDatabase = '';
+        let currentTable = '';
+        let currentSchemaChar = '';
+        let currentTableChar = '';
+        
+        // Pagination state
+        let itemsPerPage = 10;
+        
+        let allTablesData = [];
+        
+        // Debug logging
+        
+        let tableCurrentPage = 1;
+        
+        let schemaChartData = [];
+        let tableChartData = [];
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', () => {
+            loadDatabases();
+            
+            // Aggressive initial polling: check every 2 seconds for first 60 seconds
+            // to catch validation data as soon as it appears
+            let initialCheckCount = 0;
+            const initialCheckInterval = setInterval(() => {
+                checkForUpdates();
+                initialCheckCount++;
+                if (initialCheckCount >= 30) {  // 30 checks * 2 seconds = 60 seconds
+                    clearInterval(initialCheckInterval);
+                    // Switch to normal polling: every 5 seconds for real-time updates
+                    setInterval(checkForUpdates, 5000);
+                }
+            }, 2000);
+        });
+        
+        // Add event listeners for database and schema selectors
+        document.getElementById('database-select').addEventListener('change', async (e) => {
+            currentDatabase = e.target.value;
+            if (currentDatabase) {
+                await loadSchemasForDatabase(currentDatabase);
+            } else {
+                // Clear schema selector
+                const schemaSelect = document.getElementById('schema-select');
+                schemaSelect.innerHTML = '<option value="">-- Select Schema --</option>';
+                schemaSelect.disabled = true;
+                currentSchema = '';
+                showNoData();
+            }
+        });
+        
+        document.getElementById('schema-select').addEventListener('change', async (e) => {
+            currentSchema = e.target.value;
+            if (currentSchema) {
+                await loadSchemaData(currentSchema);
+            } else {
+                showNoData();
+            }
+        });
+        
+        function changePageSize(size) {
+            itemsPerPage = parseInt(size);
+            tableCurrentPage = 1;  // Reset to first page
+            renderTablePage();
+        }
+
+        async function loadDatabases() {
+            try {
+                const response = await fetch('/api/databases');
+                const data = await response.json();
+                const databaseSelect = document.getElementById('database-select');
+                
+                // Clear existing options
+                databaseSelect.innerHTML = '<option value="">-- Select Database --</option>';
+                
+                if (!data.databases || data.databases.length === 0) {
+                    showNoData();
+                    return;
+                }
+
+                data.databases.forEach(database => {
+                    const option = document.createElement('option');
+                    option.value = database;
+                    option.textContent = database;
+                    databaseSelect.appendChild(option);
+                });
+
+                // Auto-select first database if only one exists
+                if (data.databases.length === 1) {
+                    databaseSelect.value = data.databases[0];
+                    currentDatabase = data.databases[0];
+                    await loadSchemasForDatabase(currentDatabase);
+                }
+            } catch (error) {
+                console.error('Error loading databases:', error);
+                showNoData();
+            }
+        }
+
+        async function loadSchemasForDatabase(databaseAlias) {
+            try {
+                const response = await fetch(`/api/database/${databaseAlias}/schemas`);
+                const data = await response.json();
+                const schemaSelect = document.getElementById('schema-select');
+                
+                // Clear existing options except first
+                schemaSelect.innerHTML = '<option value="">-- Select Schema --</option>';
+                
+                if (!data.schemas || data.schemas.length === 0) {
+                    schemaSelect.disabled = true;
+                    showNoData();
+                    return;
+                }
+
+                schemaSelect.disabled = false;
+                data.schemas.forEach(schema => {
+                    const option = document.createElement('option');
+                    option.value = schema;
+                    option.textContent = schema;
+                    schemaSelect.appendChild(option);
+                });
+
+                // Auto-select first schema if only one exists
+                if (data.schemas.length === 1) {
+                    schemaSelect.value = data.schemas[0];
+                    currentSchema = data.schemas[0];
+                    await loadSchemaData(currentSchema);
+                }
+            } catch (error) {
+                console.error('Error loading schemas:', error);
+                showNoData();
+            }
+        }
+
+        // Keep this function for backward compatibility (though it's now replaced by database-aware approach)
+        async function loadSchemas(autoSelect = true) {
+            try {
+                const response = await fetch('/api/schemas');
+                const data = await response.json();
+                const select = document.getElementById('schema-select');
+                
+                // Clear existing options except first
+                select.innerHTML = '<option value="">-- Select Schema --</option>';
+                
+                if (!data.schemas || data.schemas.length === 0) {
+                    showNoData();
+                    return;
+                }
+
+                data.schemas.forEach(schema => {
+                    const option = document.createElement('option');
+                    option.value = schema;
+                    option.textContent = schema;
+                    select.appendChild(option);
+                });
+
+                // Auto-select first schema only on initial load
+                if (autoSelect && data.schemas.length > 0) {
+                    select.value = data.schemas[0];
+                    currentSchema = data.schemas[0];
+                    await loadSchemaData(currentSchema);
+                } else {
+                    // Only show dashboard if we're not auto-loading (no data to show yet)
+                    if (data.schemas.length > 0) {
+                        showDashboard();
+                    }
+                }
+            } catch (error) {
+                showNoData();
+            }
+        }
+
+        async function checkForUpdates() {
+            try {
+                const indicator = document.getElementById('refresh-indicator');
+                indicator.classList.add('spinning');
+                
+                const response = await fetch('/api/last-modified');
+                const data = await response.json();
+                
+                if (data.last_modified > lastModified) {
+                    lastModified = data.last_modified;
+                    
+                    // Preserve ALL current selections before refresh
+                    const savedDatabase = currentDatabase;
+                    const savedSchema = currentSchema;
+                    const savedTable = currentTable;
+                    const savedSchemaChar = currentSchemaChar;
+                    const savedTableChar = currentTableChar;
+                    const savedPageSize = itemsPerPage;
+                    const savedTablePage = tableCurrentPage;
+                    
+                    // Reload databases
+                    await loadDatabases();
+                    
+                    // Restore database selection and all nested selections
+                    if (savedDatabase) {
+                        const databaseSelect = document.getElementById('database-select');
+                        databaseSelect.value = savedDatabase;
+                        await loadSchemasForDatabase(savedDatabase);
+                        
+                        if (savedSchema) {
+                            const schemaSelect = document.getElementById('schema-select');
+                            schemaSelect.value = savedSchema;
+                            await loadSchemaData(savedSchema, savedTable, savedSchemaChar, savedTableChar);
+                        }
+                    }
+                    
+                    // Restore pagination state
+                    itemsPerPage = savedPageSize;
+                    document.getElementById('page-size-select').value = savedPageSize;
+                    tableCurrentPage = savedTablePage;
+                    renderTablePage();
+                }
+                
+                setTimeout(() => indicator.classList.remove('spinning'), 500);
+            } catch (error) {
+                console.error('Error checking for updates:', error);
+            }
+        }
+
+        function showNoData() {
+            const noDataEl = document.getElementById('no-data-message');
+            const dashboardEl = document.getElementById('dashboard-content');
+            noDataEl.style.display = 'flex';
+            dashboardEl.style.display = 'none';
+            console.log('showNoData called - no-data visible, dashboard hidden');
+        }
+
+        function showDashboard() {
+            const noDataEl = document.getElementById('no-data-message');
+            const dashboardEl = document.getElementById('dashboard-content');
+            noDataEl.style.display = 'none';
+            dashboardEl.style.display = 'block';
+            console.log('showDashboard called - dashboard visible, no-data hidden');
+        }
+
+        function clearDashboard() {
+            // Clear stats
+            document.getElementById('table-count').textContent = '0';
+            document.getElementById('total-violations').textContent = '0';
+            
+            // Clear table dropdown
+            document.getElementById('table-select').innerHTML = '<option value="">-- Select Table --</option>';
+            
+            // Clear schema character dropdown and details
+            document.getElementById('schema-char-select').innerHTML = '<option value="">-- Select Character --</option>';
+            document.getElementById('schema-char-details').innerHTML = '<p class="select-prompt">Select a schema to view character distribution</p>';
+            document.getElementById('schema-char-count').textContent = '';
+            
+            // Clear table character dropdown and details
+            document.getElementById('table-char-select').innerHTML = '<option value="">-- Select Character --</option>';
+            document.getElementById('table-char-selector').style.display = 'none';
+            document.getElementById('table-char-details').innerHTML = '<p class="select-prompt">Select a table to view its character distribution</p>';
+            document.getElementById('table-char-count').textContent = '';
+            
+            // Clear violations table
+            document.getElementById('violations-table-body').innerHTML = '';
+            
+            // Reset current selections
+            currentSchema = '';
+            currentTable = '';
+            currentSchemaChar = '';
+            currentTableChar = '';
+        }
+
+        async function loadSchemaData(schema, preserveTable = '', preserveSchemaChar = '', preserveTableChar = '') {
+            if (!schema) {
+                clearDashboard();
+                return;
+            }
+            
+            currentSchema = schema;
+            showDashboard();
+
+            try {
+                // Load stats
+                const statsResponse = await fetch(`/api/schema/${schema}/stats`);
+                const stats = await statsResponse.json();
+                
+                document.getElementById('table-count').textContent = stats.table_count;
+                document.getElementById('total-violations').textContent = stats.total_violations.toLocaleString();
+
+                // Store all tables data for pagination
+                allTablesData = stats.tables;
+                tableCurrentPage = 1;
+                renderTablePage();
+
+                // Load tables for dropdowns
+                const tablesResponse = await fetch(`/api/schema/${schema}/tables`);
+                const tablesData = await tablesResponse.json();
+                
+                // Update violations/metrics table select
+                const tableSelect = document.getElementById('table-select');
+                const metricsTableSelect = document.getElementById('metrics-table-select');
+                tableSelect.innerHTML = '<option value="">-- Select Table --</option>';
+                metricsTableSelect.innerHTML = '<option value="">-- Select Table --</option>';
+                
+                tablesData.tables.forEach(table => {
+                    const option1 = document.createElement('option');
+                    option1.value = table;
+                    option1.textContent = table;
+                    tableSelect.appendChild(option1);
+                    
+                    const option2 = document.createElement('option');
+                    option2.value = table;
+                    option2.textContent = table;
+                    metricsTableSelect.appendChild(option2);
+                });
+
+                // Load schema character distribution and restore selection
+                await loadSchemaChart(schema, !!preserveSchemaChar);
+
+                // Restore metrics table selection from sessionStorage
+                const savedMetricsTable = sessionStorage.getItem('selectedMetricsTable');
+                if (savedMetricsTable && tablesData.tables.includes(savedMetricsTable)) {
+                    metricsTableSelect.value = savedMetricsTable;
+                    await loadColumnMetrics(savedMetricsTable);
+                }
+
+                // Restore table selection if provided, otherwise clear
+                if (preserveTable && tablesData.tables.includes(preserveTable)) {
+                    tableSelect.value = preserveTable;
+                    currentTable = preserveTable;
+                    await loadTableChart(schema, preserveTable, !!preserveTableChar);
+                } else {
+                    document.getElementById('table-char-selector').style.display = 'none';
+                    document.getElementById('table-char-select').innerHTML = '<option value="">-- Select Character --</option>';
+                    document.getElementById('table-char-details').innerHTML = '<p class="select-prompt">Select a table to view its character distribution</p>';
+                    document.getElementById('table-char-count').textContent = '';
+                    currentTable = '';
+                    currentTableChar = '';
+                }
+
+            } catch (error) {
+                console.error('Error loading schema data:', error);
+            }
+        }
+        
+        // Render violations table with pagination
+        function renderTablePage() {
+            const totalPages = Math.max(1, Math.ceil(allTablesData.length / itemsPerPage));
+            const start = (tableCurrentPage - 1) * itemsPerPage;
+            const end = start + itemsPerPage;
+            const pageData = allTablesData.slice(start, end);
+            
+            const tbody = document.getElementById('violations-table-body');
+            tbody.innerHTML = '';
+            pageData.forEach(table => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${table.name}</td>
+                    <td>${table.violations.toLocaleString()}</td>
+                    <td>${table.columns_affected}</td>
+                    <td>${table.rows_affected.toLocaleString()}</td>
+                `;
+                row.addEventListener('click', () => showPrimaryKeys(table.name));
+                tbody.appendChild(row);
+            });
+            
+            // Update pagination controls
+            document.getElementById('table-page-info').textContent = `Page ${tableCurrentPage} of ${totalPages} (${allTablesData.length} tables)`;
+            document.getElementById('table-prev-btn').disabled = tableCurrentPage <= 1;
+            document.getElementById('table-next-btn').disabled = tableCurrentPage >= totalPages;
+        }
+        
+        function changeTablePage(delta) {
+            const totalPages = Math.max(1, Math.ceil(allTablesData.length / itemsPerPage));
+            tableCurrentPage = Math.max(1, Math.min(totalPages, tableCurrentPage + delta));
+            renderTablePage();
+        }
+        // Helper function to get a display name for a character
+        function getCharacterDisplayName(char) {
+            // Handle null, undefined, or falsy characters
+            if (!char || char === null || char === undefined) {
+                return '[NULL]';
+            }
+            
+            // Handle string 'null'
+            if (typeof char === 'string' && char.toLowerCase() === 'null') {
+                return '[NULL]';
+            }
+            
+            // Common control characters with readable names
+            const controlChars = {
+                '\n': '[Newline]',
+                '\r': '[Carriage Return]',
+                '\t': '[Tab]',
+                '\0': '[Null]',
+                '\f': '[Form Feed]',
+                '\v': '[Vertical Tab]',
+                '\b': '[Backspace]'
+            };
+            
+            if (controlChars[char]) {
+                return controlChars[char];
+            }
+            
+            // For regular characters, show them
+            // Check if character is printable (not control character)
+            try {
+                const code = char.charCodeAt(0);
+                if (code < 32 || code === 127) {
+                    return `[U+${code.toString(16).toUpperCase().padStart(4, '0')}]`;
+                }
+            } catch (e) {
+                // If charCodeAt fails, it's not a valid character
+                return '[INVALID]';
+            }
+            
+            return char;
+        }
+
+        async function loadSchemaChart(schema, preserveSchemaChar = false) {
+            const savedCharIndex = preserveSchemaChar ? currentSchemaChar : null;
+            
+            try {
+                const response = await fetch(`/api/schema/${schema}/characters`);
+                
+                if (!response.ok) {
+                    throw new Error(`API error: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                const select = document.getElementById('schema-char-select');
+                select.innerHTML = '<option value="">-- Select Character --</option>';
+
+                if (!data.characters || data.characters.length === 0) {
+                    document.getElementById('schema-char-details').innerHTML = '<p class="no-chart-data">No character data available</p>';
+                    document.getElementById('schema-char-count').textContent = '';
+                    return;
+                }
+
+                // Sort by count descending and store
+                schemaChartData = [...data.characters].sort((a, b) => b.count - a.count);
+                document.getElementById('schema-char-count').textContent = `(${schemaChartData.length} characters)`;
+                
+                // Calculate total for percentages
+                const total = schemaChartData.reduce((sum, c) => sum + c.count, 0);
+                
+                // Populate dropdown with readable character names
+                schemaChartData.forEach((char, index) => {
+                    try {
+                        const percentage = ((char.count / total) * 100).toFixed(2);
+                        const charDisplay = getCharacterDisplayName(char.character);
+                        const option = document.createElement('option');
+                        option.value = index;
+                        const optionText = `${charDisplay} (${char.codepoint}) - ${percentage}%`;
+                        option.textContent = optionText;
+                        select.appendChild(option);
+                    } catch (e) {
+                        console.error('Error creating option for index', index, ':', e);
+                    }
+                });
+                
+                // Restore selection if preserving
+                if (preserveSchemaChar && savedCharIndex !== null && savedCharIndex !== '') {
+                    select.value = savedCharIndex;
+                    showSchemaCharDetails(savedCharIndex);
+                } else {
+                    document.getElementById('schema-char-details').innerHTML = '<p class="select-prompt">Select a character to view its statistics</p>';
+                }
+            } catch (error) {
+                console.error('Error in loadSchemaChart:', error);
+            }
+        }
+        
+        function showSchemaCharDetails(index) {
+            if (index === '' || index === null) {
+                document.getElementById('schema-char-details').innerHTML = '<p class="select-prompt">Select a character to view its statistics</p>';
+                currentSchemaChar = null;
+                return;
+            }
+            
+            currentSchemaChar = index;
+            const char = schemaChartData[parseInt(index)];
+            const total = schemaChartData.reduce((sum, c) => sum + c.count, 0);
+            const percentage = ((char.count / total) * 100).toFixed(2);
+            const charDisplay = getCharacterDisplayName(char.character);
+            
+            // Build tables HTML if available
+            let tablesHtml = '';
+            if (char.tables && char.tables.length > 0) {
+                const tablesList = char.tables.map(table => `<li>${table}</li>`).join('');
+                tablesHtml = `
+                    <div class="char-tables-section">
+                        <div class="tables-header">
+                            <span class="tables-label">Tables:</span>
+                            <span class="tables-count">${char.tables.length}</span>
+                        </div>
+                        <ul class="tables-list">
+                            ${tablesList}
+                        </ul>
+                    </div>
+                `;
+            }
+
+            document.getElementById('schema-char-details').innerHTML = `
+                <div class="char-stats">
+                    <div class="char-display">${charDisplay}</div>
+                    <div class="char-info">
+                        <div class="char-stat-row">
+                            <span class="stat-name">Unicode:</span>
+                            <span class="stat-val">${char.codepoint}</span>
+                        </div>
+                        <div class="char-stat-row">
+                            <span class="stat-name">Count:</span>
+                            <span class="stat-val">${char.count.toLocaleString()}</span>
+                        </div>
+                        <div class="char-stat-row">
+                            <span class="stat-name">Percentage:</span>
+                            <span class="stat-val percentage">${percentage}%</span>
+                        </div>
+                        <div class="percentage-bar">
+                            <div class="percentage-fill" style="width: ${percentage}%"></div>
+                        </div>
+                        ${tablesHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        async function loadTableChart(schema, table, preserveTableChar = false) {
+            const charSelector = document.getElementById('table-char-selector');
+            const charDetails = document.getElementById('table-char-details');
+            const charSelect = document.getElementById('table-char-select');
+            const charCount = document.getElementById('table-char-count');
+
+            console.log('loadTableChart called for:', schema, table);
+
+            if (!table) {
+                charSelector.style.display = 'none';
+                charDetails.innerHTML = '<p class="select-prompt">Select a table to view its character distribution</p>';
+                charCount.textContent = '';
+                tableChartData = [];
+                return;
+            }
+
+            currentTable = table;
+            const savedCharIndex = preserveTableChar ? currentTableChar : null;
+
+            try {
+                const response = await fetch(`/api/schema/${schema}/table/${table}/characters`);
+                const data = await response.json();
+
+                console.log('Table characters loaded:', data.characters?.length || 0, 'characters');
+
+                if (!data.characters || data.characters.length === 0) {
+                    console.log('No character data for table:', table);
+                    charSelector.style.display = 'none';
+                    charDetails.innerHTML = '<p class="no-chart-data">No character data for this table</p>';
+                    charCount.textContent = '';
+                    tableChartData = [];
+                    return;
+                }
+
+                // Sort by count descending and store
+                tableChartData = [...data.characters].sort((a, b) => b.count - a.count);
+                charCount.textContent = `(${tableChartData.length} characters)`;
+                
+                console.log('Adding', tableChartData.length, 'options to table character dropdown');
+                
+                // Calculate total for percentages
+                const total = tableChartData.reduce((sum, c) => sum + c.count, 0);
+                
+                // Show dropdown and populate
+                charSelector.style.display = 'block';
+                charSelect.innerHTML = '<option value="">-- Select Character --</option>';
+                
+                tableChartData.forEach((char, index) => {
+                    const percentage = ((char.count / total) * 100).toFixed(2);
+                    const charDisplay = getCharacterDisplayName(char.character);
+                    const option = document.createElement('option');
+                    option.value = index;
+                    option.textContent = `${charDisplay} (${char.codepoint}) - ${percentage}%`;
+                    charSelect.appendChild(option);
+                });
+                
+                console.log('Table dropdown now has', charSelect.options.length, 'options');
+                
+                // Restore selection if preserving
+                if (preserveTableChar && savedCharIndex !== null && savedCharIndex !== '') {
+                    charSelect.value = savedCharIndex;
+                    showTableCharDetails(savedCharIndex);
+                } else {
+                    charDetails.innerHTML = '<p class="select-prompt">Select a character to view its statistics</p>';
+                }
+            } catch (error) {
+                console.error('Error loading table chart:', error);
+            }
+        }
+
+        function showTableCharDetails(index) {
+            if (index === '' || index === null) {
+                document.getElementById('table-char-details').innerHTML = '<p class="select-prompt">Select a character to view its statistics</p>';
+                currentTableChar = null;
+                return;
+            }
+
+            currentTableChar = index;
+            const char = tableChartData[parseInt(index)];
+            const total = tableChartData.reduce((sum, c) => sum + c.count, 0);
+            const percentage = ((char.count / total) * 100).toFixed(2);
+            const charDisplay = getCharacterDisplayName(char.character);
+
+            // Build column breakdown HTML if columns data exists
+            let columnsHtml = '';
+            if (char.columns && char.columns.length > 0) {
+                columnsHtml = '<div class="columns-breakdown"><h4>Columns Containing This Character:</h4><table class="columns-table"><thead><tr><th>Column Name</th><th>Row Count</th></tr></thead><tbody>';
+                char.columns.forEach(col => {
+                    columnsHtml += `<tr><td class="column-name">${escapeHtml(col.column_name)}</td><td class="column-count">${col.row_count.toLocaleString()}</td></tr>`;
+                });
+                columnsHtml += '</tbody></table></div>';
+            }
+
+            document.getElementById('table-char-details').innerHTML = `
+                <div class="char-stats">
+                    <div class="char-display">${charDisplay}</div>
+                    <div class="char-info">
+                        <div class="char-stat-row">
+                            <span class="stat-name">Unicode:</span>
+                            <span class="stat-val">${char.codepoint}</span>
+                        </div>
+                        <div class="char-stat-row">
+                            <span class="stat-name">Count:</span>
+                            <span class="stat-val">${char.count.toLocaleString()}</span>
+                        </div>
+                        <div class="char-stat-row">
+                            <span class="stat-name">Percentage:</span>
+                            <span class="stat-val percentage">${percentage}%</span>
+                        </div>
+                        <div class="percentage-bar">
+                            <div class="percentage-fill" style="width: ${percentage}%"></div>
+                        </div>
+                    </div>
+                    ${columnsHtml}
+                </div>
+            `;
+        }
+
+        // Helper function to escape HTML
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Event listeners
+        document.getElementById('schema-select').addEventListener('change', (e) => {
+            console.log('Schema select change event:', e.target.value);
+            loadSchemaData(e.target.value);
+        });
+
+        document.getElementById('table-select').addEventListener('change', (e) => {
+            loadTableChart(currentSchema, e.target.value);
+        });
+
+        document.getElementById('schema-char-select').addEventListener('change', (e) => {
+            showSchemaCharDetails(e.target.value);
+        });
+
+        document.getElementById('table-char-select').addEventListener('change', (e) => {
+            showTableCharDetails(e.target.value);
+        });
+
+        // Primary Keys Modal Functions
+        let allPrimaryKeys = [];
+        let pkCurrentPage = 1;
+        let pkTableName = '';
+        let pkColumnName = '';
+        const PK_PER_PAGE = 50;
+        
+        async function showPrimaryKeys(tableName) {
+            const modal = document.getElementById('pk-modal');
+            const modalTitle = document.getElementById('pk-modal-title');
+            const modalInfo = document.getElementById('pk-modal-info');
+            const modalList = document.getElementById('pk-modal-list');
+            const pagination = document.getElementById('pk-pagination');
+            
+            modalTitle.textContent = `Primary Keys: ${tableName}`;
+            modalInfo.innerHTML = '';
+            modalList.innerHTML = '<div class="pk-loading">Loading primary keys...</div>';
+            pagination.style.display = 'none';
+            modal.classList.add('show');
+            
+            try {
+                const response = await fetch(`/api/schema/${currentSchema}/table/${tableName}/primary-keys`);
+                const data = await response.json();
+                
+                if (!data.found) {
+                    modalInfo.innerHTML = `<span class="pk-error">${data.message || 'No primary keys file found for this table'}</span>`;
+                    modalList.innerHTML = '';
+                    return;
+                }
+                
+                if (data.keys.length === 0) {
+                    modalInfo.innerHTML = '<span class="pk-error">No primary keys recorded for this table</span>';
+                    modalList.innerHTML = '';
+                    return;
+                }
+                
+                // Store all keys and reset pagination
+                allPrimaryKeys = data.keys;
+                pkCurrentPage = 1;
+                pkTableName = tableName;
+                pkColumnName = data.column;
+                
+                modalInfo.innerHTML = `
+                    <span class="pk-column">Column: ${data.column}</span>
+                    <span class="pk-count"> | ${data.count.toLocaleString()} affected rows</span>
+                `;
+                
+                renderPkPage();
+                
+            } catch (error) {
+                console.error('Error loading primary keys:', error);
+                modalInfo.innerHTML = '<span class="pk-error">Error loading primary keys</span>';
+                modalList.innerHTML = '';
+            }
+        }
+        
+        function renderPkPage() {
+            const totalPages = Math.max(1, Math.ceil(allPrimaryKeys.length / PK_PER_PAGE));
+            const start = (pkCurrentPage - 1) * PK_PER_PAGE;
+            const end = start + PK_PER_PAGE;
+            const pageKeys = allPrimaryKeys.slice(start, end);
+            
+            const modalList = document.getElementById('pk-modal-list');
+            modalList.innerHTML = pageKeys.map(key => 
+                `<div class="pk-item">${key}</div>`
+            ).join('');
+            
+            // Update pagination controls
+            const pagination = document.getElementById('pk-pagination');
+            if (totalPages > 1) {
+                pagination.style.display = 'flex';
+                document.getElementById('pk-page-info').textContent = `Page ${pkCurrentPage} of ${totalPages}`;
+                document.getElementById('pk-prev-btn').disabled = pkCurrentPage <= 1;
+                document.getElementById('pk-next-btn').disabled = pkCurrentPage >= totalPages;
+            } else {
+                pagination.style.display = 'none';
+            }
+        }
+        
+        function changePkPage(delta) {
+            const totalPages = Math.max(1, Math.ceil(allPrimaryKeys.length / PK_PER_PAGE));
+            pkCurrentPage = Math.max(1, Math.min(totalPages, pkCurrentPage + delta));
+            renderPkPage();
+        }
+        
+        function downloadPrimaryKeys() {
+            if (allPrimaryKeys.length === 0) return;
+            
+            // Create CSV content with header
+            const csvContent = pkColumnName + '\n' + allPrimaryKeys.join('\n');
+            
+            // Create blob and download link
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `${pkTableName}_primary_keys.csv`);
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+        
+        function closePkModal() {
+            document.getElementById('pk-modal').classList.remove('show');
+        }
+        
+        async function loadColumnMetrics(table) {
+            const metricsTableBody = document.getElementById('metrics-table-body');
+            const metricsTableSelect = document.getElementById('metrics-table-select');
+            
+            if (!table || !currentSchema) {
+                metricsTableBody.innerHTML = '<tr><td colspan="5" class="no-data">Select a table to view metrics</td></tr>';
+                return;
+            }
+            
+            // Persist selection to sessionStorage
+            sessionStorage.setItem('selectedMetricsTable', table);
+            
+            try {
+                const response = await fetch(`/api/schema/${currentSchema}/table/${table}/metrics`);
+                const data = await response.json();
+                
+                if (!data.metrics || data.metrics.length === 0) {
+                    metricsTableBody.innerHTML = '<tr><td colspan="5" class="no-data">No metrics available for this table</td></tr>';
+                    return;
+                }
+                
+                const totalRows = data.total_rows || 0;
+                const validationTimestamp = data.validation_timestamp || "";
+                
+                // Update the column header with validation timestamp (last_validation_timestamp)
+                const rowsValidatedHeader = document.getElementById('rows-validated-header');
+                if (validationTimestamp) {
+                    rowsValidatedHeader.innerHTML = `Rows Validated<br><span style="font-size: 0.85rem; font-weight: normal; color: white;">${validationTimestamp}</span>`;
+                } else {
+                    rowsValidatedHeader.innerHTML = 'Rows Validated';
+                }
+                
+                // Sort by violation rate (highest first) to show problem areas
+                const metrics = data.metrics.sort((a, b) => b.violation_rate_percent - a.violation_rate_percent);
+                
+                // Update legend based on actual violation rates in this table
+                updateLegendRanges(metrics);
+                
+                metricsTableBody.innerHTML = metrics.map((metric, idx) => {
+                    // Color code based on violation rate
+                    let violationClass = 'no-violations';
+                    if (metric.violation_rate_percent > 0.1) violationClass = 'high-violations';
+                    else if (metric.violation_rate_percent > 0.01) violationClass = 'medium-violations';
+                    else if (metric.violation_rate_percent > 0) violationClass = 'low-violations';
+                    
+                    return `
+                        <tr class="metric-row ${violationClass}">
+                            <td class="column-name">${escapeHtml(metric.column_name)}</td>
+                            <td class="column-type">${escapeHtml(metric.column_type)}</td>
+                            <td class="metric-number">${metric.rows_scanned.toLocaleString()} (of ${totalRows.toLocaleString()})</td>
+                            <td class="metric-number violation-count">${metric.rows_with_violations}</td>
+                            <td class="metric-number">${metric.violation_rate_percent.toFixed(3)}%</td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (error) {
+                console.error('Error loading metrics:', error);
+                metricsTableBody.innerHTML = '<tr><td colspan="5" class="error">Error loading metrics</td></tr>';
+            }
+        }
+        
+        function updateLegendRanges(metrics) {
+            // Calculate min and max violation rates in this table
+            const violationRates = metrics.map(m => m.violation_rate_percent);
+            const minRate = Math.min(...violationRates);
+            const maxRate = Math.max(...violationRates);
+            
+            // Count columns in each category
+            const noViolations = violationRates.filter(r => r === 0).length;
+            const lowViolations = violationRates.filter(r => r > 0 && r <= 0.01).length;
+            const mediumViolations = violationRates.filter(r => r > 0.01 && r <= 0.1).length;
+            const highViolations = violationRates.filter(r => r > 0.1).length;
+            
+            // Update legend text with table-specific information
+            const legendItems = document.querySelectorAll('.legend-item');
+            
+            if (legendItems.length >= 4) {
+                // No Violations
+                legendItems[0].querySelector('.legend-rate').textContent = `= 0% (${noViolations} columns)`;
+                
+                // Low
+                legendItems[1].querySelector('.legend-rate').textContent = `> 0% to 0.01% (${lowViolations} columns)`;
+                
+                // Medium
+                legendItems[2].querySelector('.legend-rate').textContent = `> 0.01% to 0.1% (${mediumViolations} columns)`;
+                
+                // High
+                legendItems[3].querySelector('.legend-rate').textContent = `> 0.1% (${highViolations} columns)`;
+            }
+            
+            // Add table stats line
+            const legendTitle = document.querySelector('.legend-title');
+            const tableStatsSpan = legendTitle.querySelector('.table-stats') || 
+                                  document.createElement('span');
+            tableStatsSpan.className = 'table-stats';
+            tableStatsSpan.textContent = ` - Table Range: ${minRate.toFixed(3)}% to ${maxRate.toFixed(3)}%`;
+            
+            if (!legendTitle.querySelector('.table-stats')) {
+                legendTitle.appendChild(tableStatsSpan);
+            } else {
+                legendTitle.querySelector('.table-stats').textContent = tableStatsSpan.textContent;
+            }
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // Close modal on outside click
+        document.getElementById('pk-modal').addEventListener('click', (e) => {
+            if (e.target.id === 'pk-modal') {
+                closePkModal();
+            }
+        });
+        
+        // Close modal on Escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closePkModal();
+            }
+        });
+    </script>
+</body>
+</html>

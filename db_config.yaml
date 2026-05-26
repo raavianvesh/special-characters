@@ -1,0 +1,535 @@
+# =============================================================================
+# 1. DATABASE CONFIGURATION (Base - All others depend on this)
+# HOT-RELOADABLE: Changes detected and applied without restart
+# =============================================================================
+# Supports single-database and multi-database configurations.
+# Credentials can use environment variable substitution: ${env:VARIABLE_NAME}
+
+database:
+  # Single database configuration
+  username: "username"
+  password: "password"
+  host: localhost
+  port: 8080
+  sid: sid
+  timeout: 120  # Connection timeout in seconds
+  
+  # Schemas to scan
+  schema: 
+    - SCHEMA_NAME_1
+    - SCHEMA_NAME_2
+    - SCHEMA_NAME_3
+
+  # Multi-database configuration (uncomment to use instead of single database above)
+  # databases:
+  #   database_1:
+  #     host: localhost
+  #     port: 7501
+  #     sid: d1fnet
+  #     username: ${env:DB_USERNAME}
+  #     password: ${env:DB_PASSWORD}
+  #     timeout: 120
+
+
+# =============================================================================
+# 2. LOGGING CONFIGURATION (Needed early for all operations)
+# NOT HOT-RELOADABLE: Changes require application restart
+# =============================================================================
+
+logging:
+  log_level: INFO
+  file_log_level: DEBUG
+  max_size_mb: 10  # Max log file size before rotation
+  backup_count: 5  # Number of backup log files to keep
+
+
+# =============================================================================
+# 3. FILTERING CONFIGURATION (Depends on: DATABASE)
+# HOT-RELOADABLE: Table/column (in/ex)clusions apply immediately to running validation
+# =============================================================================
+# Table and column filtering rules per schema.
+# Supports fnmatch patterns: * (any chars), ? (single char), [ABC]*, [!0-9]*
+
+filtering:
+  SCHEMA_NAME_1:
+    include_tables:
+      - "TABLE_1"
+      - "TABLE_2"
+  
+  SCHEMA_NAME_2:
+    include_tables:
+      - "INCLUDE_TABLE_NAME"
+    exclude_tables:
+      - "EXCLUDE_TABLE_NAME"
+    exclude_columns:
+      FILE_MIGRATION_MANIFEST:
+        - EXCLUDE_COLUMN_NAME_1
+        - EXCLUDE_COLUMN_NAME_2
+  
+  SCHEMA_NAME_3:
+    include_tables:
+      - "TABLE_NAME_1"
+    exclude_tables:
+      - "*"
+
+
+# =============================================================================
+# 4. ROW ORDERING CONFIGURATION (Depends on: DATABASE, FILTERING)
+# NOT HOT-RELOADABLE: Used during initialization, requires restart for changes
+# =============================================================================
+# Fallback column names for chronological ordering during validation.
+
+row_ordering:
+  SCHEMA_NAME_1:
+    ordering_columns:
+      - CREATED_TIMESTAMP
+      - CREATEDDT
+      - CREATED_DT
+      - CREATE_DT
+      - CREATEDT
+      - START_DT
+  
+  SCHEMA_NAME_2:
+    ordering_columns:
+      - CREATED_TIMESTAMP
+      - CREATEDDT
+      - CREATED_DT
+      - CREATE_DT
+      - CREATEDT
+  
+  SCHEMA_NAME_3:
+    ordering_columns:
+      - CREATED_TIMESTAMP
+      - CREATEDDT
+      - CREATED_DT
+      - CREATE_DT
+      - CREATEDT
+      - START_DT
+
+
+# =============================================================================
+# 5. COLUMN TYPE DEFINITIONS (Base for column-related configurations)
+# HOT-RELOADABLE: Pattern changes apply to subsequent validations
+# =============================================================================
+# Define allowed character sets per column type for semantic validation.
+
+column_types:
+  person_name:
+    description: "Name fields"
+    patterns:
+      - pattern: "[a-zA-Z0-9 \\-'/.,]"
+        pattern_id: "person_name_allowed"
+  
+  person_ssn:
+    description: "Social Security Numbers and taxpayer IDs"
+    patterns:
+      - pattern: "[0-9\\-]"
+        pattern_id: "ssn_allowed"
+  
+  address:
+    description: "Address fields"
+    patterns:
+      - pattern: "[a-zA-Z0-9 '+#@%&()\\-_:,.'/]"
+        pattern_id: "address_allowed"
+      - pattern: "[a-zA-Z0-9 \\-./]"
+        pattern_id: "address_basic"
+  
+  email:
+    description: "Email address fields"
+    patterns:
+      - pattern: "[a-zA-Z0-9 `'~=+{}#\\^*!@$%&\\-_|./]"
+        pattern_id: "email_allowed"
+  
+  phone:
+    description: "Telephone and mobile numbers"
+    patterns:
+      - pattern: "[0-9 \\-(),.+x]"
+        pattern_id: "phone_allowed"
+  
+  file_name:
+    description: "File name and document title fields"
+    patterns:
+      - pattern: "[a-zA-Z0-9 `'~=+\\[\\]{}#\\^@$&()\\-_;.]"
+        pattern_id: "file_name_allowed"
+  
+  url_uri:
+    description: "URLs and web addresses"
+    patterns:
+      - pattern: "[a-zA-Z0-9:/?#\\[\\]@!$&'()*+,;=\\-._~%]"
+        pattern_id: "url_allowed"
+  
+  general:
+    description: "General text fields"
+    patterns:
+      - pattern: "[a-zA-Z0-9 `'~=+\\[\\]{}#\\^*<>\\\\!().,;:?-]"
+        pattern_id: "general_allowed"
+  
+  superset:
+    description: "All allowed characters"
+    patterns:
+      - pattern: "[a-zA-Z0-9 `'~=+\\[\\]{}#\\^*<>\\\\!@$%&()\\-_|;:\",./?:@#$%^&*()\\\"/]"
+        pattern_id: "superset_allowed"
+  
+  chronological:
+    description: "Date/timestamp columns"
+    patterns:
+      - pattern: "[a-zA-Z0-9 \\-_:T.+Z]"
+        pattern_id: "chronological_allowed"
+  
+  numeric:
+    description: "Numeric fields"
+    patterns:
+      - pattern: "[0-9.,\\-+%]"
+        pattern_id: "numeric_allowed"
+
+
+# =============================================================================
+# 6. COLUMN CLASSIFICATION PATTERNS (Depends on: COLUMN_TYPES)
+# NOT HOT-RELOADABLE: Used during dry-run initialization, requires restart
+# =============================================================================
+# Auto-classify columns based on name patterns during dry-run.
+# Uses fnmatch-style wildcards (* = any chars, ? = single char).
+
+classification_patterns:
+  person_name:
+    - "*FIRST*NAME*"
+    - "*LAST*NAME*"
+    - "*MIDDLE*NAME*"
+    - "*SUFFIX*"
+    - "*NAME*"
+  
+  person_ssn:
+    - "*SSN*"
+    - "*SOCIAL*"
+    - "*TAX*ID*"
+  
+  address:
+    - "*ADDRESS*"
+    - "*STREET*"
+    - "*CITY*"
+    - "*STATE*"
+    - "*ZIP*"
+  
+  email:
+    - "*EMAIL*"
+    - "*MAIL*"
+  
+  phone:
+    - "*PHONE*"
+    - "*MOBILE*"
+    - "*CELL*"
+  
+  file_name:
+    - "*FILENAME*"
+    - "*FILE*NAME*"
+    - "*TITLE*"
+  
+  url_uri:
+    - "*URL*"
+    - "*URI*"
+    - "*LINK*"
+  
+  chronological:
+    - "*CREATED*"
+    - "*MODIFIED*"
+    - "*UPDATED*"
+    - "*DATE*"
+
+
+# =============================================================================
+# 7. COLUMN CLASSIFICATIONS (Depends on: DATABASE, FILTERING, COLUMN_TYPES)
+# NOT HOT-RELOADABLE: Explicit classifications used during initialization
+# =============================================================================
+# Explicit column type assignments. Override pattern-based classification.
+
+column_classifications:
+  SCHEMA_NAME_1:
+    EXT_PERSON:
+      FIRST_NAME: person_name
+      LAST_NAME: person_name
+      MIDDLE_NAME: person_name
+      SUFFIX: person_name
+      SSN: person_ssn
+    
+    DOCUMENT_METADATA:
+      DOCUMENT_ID: numeric
+      FILE_NUMBER: numeric
+      CONTENT_NAME: file_name
+      DOC_TYPE_NAME: file_name
+      CREATED_TIMESTAMP: chronological
+
+    DOCUMENT_TYPE_LU:
+      Description: file_name
+
+
+# =============================================================================
+# 8. CLASSIFICATION SETTINGS (Depends on: COLUMN_TYPES, CLASSIFICATIONS)
+# NOT HOT-RELOADABLE: Classification settings require restart for changes
+# =============================================================================
+
+classification:
+  default_type: superset
+  normalize_case: true
+  warn_on_unclassified: true
+  use_ai: true
+  ai_validation_sample_rows: 10
+  ai_classification_validation_threshold: 0.10
+
+
+# =============================================================================
+# 9. PRIMARY KEY COLUMNS (Depends on: DATABASE, FILTERING)
+# NOT HOT-RELOADABLE: Primary key definitions set during initialization
+# =============================================================================
+# Specify primary keys for tables without PRIMARY KEY constraints.
+
+primary_key_columns:
+  SCHEMA_NAME_1:
+    TABLE_NAME_1:
+      - PRIMARY_KEY_COLUMN_NAME
+    TABLE_NAME_2: 
+      - PRIMARY_KEY_COLUMN_NAME  
+
+
+# =============================================================================
+# 10. EXTRACTION SETTINGS (Depends on: COLUMN_TYPES)
+# NOT HOT-RELOADABLE: Extraction patterns require restart for changes
+# =============================================================================
+
+extraction:
+  redact_sensitive_patterns: true
+  sensitive_patterns:
+    - name: "SSN"
+      pattern: "\\b\\d{3}-?\\d{2}-?\\d{4}\\b"
+    - name: "Email"
+      pattern: "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"
+    - name: "Phone"
+      pattern: "\\b(?:\\+?1[-.]?)?\\(?([0-9]{3})\\)?[-.]?([0-9]{3})[-.]?([0-9]{4})\\b"
+    - name: "Date"
+      pattern: "\\b(?:19|20)\\d{2}[-/](?:0[1-9]|1[0-2])[-/](?:0[1-9]|[12]\\d|3[01])\\b"
+    - name: "CreditCard"
+      pattern: "\\b(?:\\d{4}[-\\s]?){3}\\d{4}\\b"
+
+
+# =============================================================================
+# 11. DRY RUN MODE (Independent - Sampling configuration)
+# NOT HOT-RELOADABLE: Startup mode configuration, requires restart to change
+# =============================================================================
+
+dry_run:
+  enabled: false
+  snippet_length: 3
+  sample_limit_per_column: 5
+  sampling:
+    enabled: true
+    sample_percentage: 1
+    sample_size: 10
+
+
+# =============================================================================
+# 12. PERFORMANCE CONFIGURATION (Independent - Threading & batching)
+# NOT HOT-RELOADABLE: Threading parameters require application restart
+# =============================================================================
+# Threading and tuning parameters. Changes require application restart to take effect.
+# Note: ThreadPoolExecutor and Semaphore are immutable in Python - they cannot be
+#       resized after creation. Changing these values requires restarting the application.
+
+performance:
+  # THREADING (Requires restart to change)
+  # Sequential processing to prevent account lockout from multiple simultaneous failed login attempts
+  # If credentials are wrong, multiple parallel connections will trigger rapid failed attempts
+  # and lock the account. Using 1 thread = 1 schema at a time = safer during credential setup.
+  max_schema_threads: 0  # Process 1 schema at a time (0 = auto-detect based on CPU cores)
+  max_table_workers: 0   # Process 1 table at a time (0 = auto-detect based on CPU cores)
+  max_db_connections: 0  # Database connection semaphore (0 = auto-detect, reserved: max_schema_threads + 1)
+  
+  # VIOLATION & TABLE LIMITS (Requires restart to change)
+  max_violations_per_table: 0  # Max violations per table (0 = scan entire table)
+  max_tables_per_schema: 0     # Max tables to process per schema (0 = all tables)
+  skip_tables_under_rows: 0    # Skip tables with fewer rows than this threshold
+  
+  # BATCH PROCESSING & CLOB HANDLING (Requires restart to change)
+  batch_size: 5000                               # Query batch size in rows (min: 100, max: 50000)
+  max_clob_size_mb: 10.0                         # Maximum CLOB size to read in MB (min: 1.0, max: 1000.0)
+  clob_chunk_size_kb: 64                         # Chunk size for CLOB streaming in KB (min: 8, max: 512)
+  max_clob_read_iterations: 10000                # Max CLOB read iterations (min: 1000, max: 100000)
+  max_sample_rows_global: 100000                 # Max sample rows across all tables (min: 1000, max: 1000000)
+  
+  # LARGE TABLE PARALLEL PROCESSING (Requires restart to change)
+  # For tables above the row threshold, split into chunks and process chunks in parallel
+  # Improves performance for large sorted tables (e.g., 1M+ rows)
+  # Only applies if table is sorted (has ordering_column configured)
+  large_table_threshold_rows: 100000             # Split table into chunks if rows exceed this (min: 10000, 0=disabled)
+  per_table_chunk_workers: 4                     # Number of parallel chunks to process per large table (min: 1, max: 16)
+  
+  # CONNECTION POOL MANAGEMENT (Requires restart to change)
+  # Idle connection cleanup: detects and removes database connections that haven't been used
+  # Set to 0 to disable idle cleanup (connections will remain open indefinitely)
+  idle_connection_timeout_seconds: 45            # Idle database connection timeout (0=disabled, min: 0, max: 600)
+  idle_semaphore_timeout_seconds: 60             # Idle semaphore holder timeout (0=disabled, min: 0, max: 600)
+  
+  # TABLE TIMEOUT CONFIGURATION (Requires restart to change)
+  # Adaptive timeout calculation: timeout = num_rows / rows_per_second * safety_margin
+  # Clamped between min and max values. Global default applied if table has no explicit override.
+  future_timeout_seconds: 300                     # Global default timeout for all tables (seconds)
+  adaptive_timeout_rows_per_second: 100           # Estimated processing speed (rows/sec) for adaptive calculation
+  adaptive_timeout_safety_margin: 1.5             # Safety buffer multiplier (1.5 = 50% extra time)
+  adaptive_timeout_min_seconds: 60                # Minimum timeout floor (seconds)
+  adaptive_timeout_max_seconds: 3600              # Maximum timeout ceiling (seconds, 1 hour)
+  chunking_row_threshold: 500000                  # Row count threshold: activate chunking if table exceeds this (500k rows)
+  chunking_timeout_threshold: 600                 # Timeout threshold: activate chunking if timeout exceeds this (10 minutes)
+
+
+# =============================================================================
+# 13. PERFORMANCE TUNING (Independent - Advanced tuning parameters)
+# PARTIALLY HOT-RELOADABLE: Some tuning parameters apply during execution
+# =============================================================================
+# Fine-tune database query and processing parameters.
+# Note: Only abort_check_frequency is actively reloaded. Other parameters require restart.
+
+performance_tuning:
+  # HOT-RELOADABLE: abort_check_frequency
+  # NOT HOT-RELOADABLE: All other parameters (require restart)
+  batch_size: 5000  # min: 100, max: 50,000 rows per database query
+  max_clob_read_size_mb: 1.0  # min: 1.0, max: 1,000 MB for CLOB fields
+  clob_chunk_size_kb: 64  # min: 8, max: 512 KB chunks for CLOB streaming
+  max_clob_read_iterations: 10000  # min: 1,000, max: 100,000 iterations
+  max_sample_rows_global: 100000  # min: 1,000, max: 1,000,000 rows across all tables
+  state_update_frequency: 1000  # min: 100, max: 10,000 rows between updates
+  abort_check_frequency: 100  # HOT-RELOADABLE: Rows between checking for hot-reload exclusion (lower = faster response to exclude_tables changes)
+
+
+# =============================================================================
+# 14. GROWTH DETECTION (Independent - Prerequisite for scheduling)
+# NOT HOT-RELOADABLE: Growth detection mode set at startup, requires restart
+# =============================================================================
+# Detect and handle tables that grow during or between validation runs.
+# Required when using scheduled periodic validations.
+
+growth_detection:
+  enabled: true
+  max_tables_to_check: 0
+  timeout_seconds: 0
+  per_table_timeout_seconds: 0
+
+
+# =============================================================================
+# 15. SCHEDULING CONFIGURATION (Depends on: DATABASE, FILTERING, GROWTH_DETECTION)
+# HOT-RELOADABLE: Schedule intervals and table scheduling updated without restart
+# =============================================================================
+# Configure periodic validation scheduling with 3-level inheritance:
+# TABLE-LEVEL > SCHEMA-LEVEL > GLOBAL DEFAULTS
+# 
+# Interval format: {N}[smhd] where s=seconds, m=minutes, h=hours, d=days
+# NOTE: Requires growth_detection.enabled=true for safe resume handling
+# 
+# IMPORTANT - Initial Validation Required:
+#   Scheduler only activates for tables/schemas that have completed at least one
+#   full validation run. Run initial validation first before relying on scheduler:
+#     python special_characters.py  (without --resume or --dry-run)
+#   
+#   Why? Scheduler needs baseline state to detect growth and handle resumption.
+#   Until first validation completes, scheduler skips that resource with a warning.
+
+scheduling:
+  # Interval format: {N}[smhd] where s=seconds, m=minutes, h=hours, d=days
+  # Range: min=1m (1 minute), max=30d (30 days)
+  defaults:
+    validation_interval: "48h"  # Default: 48 hours (between min 1m - max 30d)
+  
+  config_watcher:
+    debounce_seconds: 2  # Debounce delay for config changes in seconds
+    poll_interval_seconds: 30  # How often to poll state DB for newly completed tables (SQLite has no change notifications)
+  
+  schemas:
+    SCHEMA_NAME_1:
+      validation_interval: "24h"  # Range: 1m to 30d
+      enabled: true
+      tables:
+        TABLE_NAME_1:
+          validation_interval: "12h"  # Range: 1m to 30d
+          enabled: true
+        TABLE_NAME_2:
+          validation_interval: "12h"  # Range: 1m to 30d
+          enabled: true
+        TABLE_NAME_3:
+          validation_interval: "12h"  # Range: 1m to 30d
+          enabled: true
+        TABLE_NAME_4:
+          validation_interval: "2m"  # Range: 1m to 30d
+          enabled: true
+        TABLE_NAME_5:
+          validation_interval: "24h"  # Range: 1m to 30d
+          enabled: true
+        TABLE_NAME_6:
+          validation_interval: "24h"  # Range: 1m to 30d
+          enabled: true
+        TABLE_NAME_7:
+          validation_interval: "24h"  # Range: 1m to 30d
+          enabled: true
+
+
+# =============================================================================
+# 16. OUTPUT CONFIGURATION (Depends on: DATABASE)
+# NOT HOT-RELOADABLE: Output paths and settings set at startup
+# =============================================================================
+
+output:
+  output_dir: validation_results
+  log_file: validation.log
+  timezone: local
+  min_free_space_gb: 1.0  # min: 0 (non-negative value required)
+
+
+# =============================================================================
+# 17. DASHBOARD CONFIGURATION (Independent - UI for results)
+# NOT HOT-RELOADABLE: Dashboard settings require application restart
+# =============================================================================
+
+dashboard:
+  host: "localhost"
+  port: 5000
+  csv_polling_interval: 5  # Changed from 30s to 5s for real-time data updates during validation
+
+
+# =============================================================================
+# 18. PUB/SUB CONFIGURATION (Independent - Event handling)
+# NOT HOT-RELOADABLE: Event system configuration set at initialization
+# =============================================================================
+# Hot-Reload Support for configuration changes without restart
+
+pub_sub:
+  callback_timeout_seconds: 5.0
+  metadata_queue_size: 1000
+
+
+# =============================================================================
+# 19. DISPLAY & FORMATTING (Independent - UI formatting options)
+# NOT HOT-RELOADABLE: Display settings require restart to take effect
+# =============================================================================
+
+display:
+  tqdm_mininterval: 0.1
+  tqdm_smoothing: 0.1
+  max_sample_violation_chars: 20
+  max_filename_length: 200
+  max_file_extension_length: 10
+  max_log_output_length: 500
+
+
+# =============================================================================
+# 20. RETRY & BACKOFF CONFIGURATION (Independent - Resilience settings)
+# NOT HOT-RELOADABLE: Retry policy set at application startup
+# ACTIVE: Applied to transient database failures (NOT authentication errors)
+# =============================================================================
+# Retry Strategy:
+#   - RETRIES ON: Network timeouts, temporary database unavailability, connection drops
+#   - NO RETRIES ON: Invalid credentials (ORA-01017), locked account (ORA-00028), null password (ORA-01005)
+#
+# Authentication errors fail immediately to prevent account lockout.
+# The initial authentication check (before validation) uses 0 retries.
+# Subsequent queries during validation retry on transient errors only.
+
+retry_policy:
+  base_delay: 1.0  # min: 0.1, max: 10.0 seconds (initial retry delay)
+  max_delay: 300.0  # min: 1.0, max: 300.0 seconds (maximum retry delay - capped at 10s for DB queries)
+  jitter_factor: 0.25  # min: 0.0, max: 1.0 (randomization factor, 0-100%)
