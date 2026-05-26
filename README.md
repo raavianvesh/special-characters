@@ -313,4 +313,4 @@ db_config.yaml                    # Configuration
 
 ## License
 
-Enterprise software. All rights reserved.
+Apache 2.0 license
